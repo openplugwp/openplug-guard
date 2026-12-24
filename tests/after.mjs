@@ -1,0 +1,233 @@
+// What must hold after an attack: who is kept out stays out, the owner always has a way in, the files and the people are put right.
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { Browser, check, form, path, php, wp } from './lib.mjs';
+import { forget, totp } from './security.mjs';
+import { PAGE, asked, clear, mails, set, sleep } from './world.mjs';
+
+const G = 'OpenPlug\\Guard\\';
+const CODE = '/wp-login.php?action=openplug_guard';
+const secret = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
+const b64 = (text) => Buffer.from(text).toString('base64');
+const md5 = (text) => createHash('md5').update(text).digest('hex');
+const text = (html) => html.replace(/<(script|style)[\s\S]*?<\/\1>/g, '').replace(/<[^>]+>/g, ' ').replace(/&#8217;|&rsquo;/g, '’').replace(/\s+/g, ' ');
+const inside = async (browser) => (await browser.open('/wp-admin/profile.php')).status === 200;
+const raw = (values) => php(`update_option('openplug_guard',json_decode(base64_decode('${b64(JSON.stringify(values))}'),true)+(array)get_option('openplug_guard',array()));return 1;`);
+const twoStep = (name) => php(`$i=username_exists('${name}');update_user_meta($i,'openplug_guard_secret','${secret}');update_user_meta($i,'openplug_guard_last',1);return ${G}renew_backup_codes($i);`);
+const config = (change) => { const file = `${path}/wp-config.php`; const old = readFileSync(file, 'utf8'); writeFileSync(file, change(old)); return () => writeFileSync(file, old); };
+const link = (html, what, file = '') => html.match(new RegExp(`href="([^"]*openplug_guard_fix&#038;what=${what}&#038;[^"]*${file}[^"]*)"`))?.[1];
+
+/** The ways in, for who is kept out and for who runs the site. */
+export async function ways(admin) {
+  wp('user', 'create', 'uma', 'uma@example.test', '--role=administrator', '--user_pass=umapass');
+  forget();
+  // An address that never gets in.
+  const key = php(`return WP_Application_Passwords::create_new_application_password(username_exists('uma'),['name'=>'t'])[0];`);
+  const basic = { authorization: `Basic ${b64(`uma:${key}`)}` };
+  const program = () => new Browser().open('/wp-json/wp/v2/posts', { method: 'POST', body: '{"title":"x"}', headers: { ...basic, 'content-type': 'application/json' } });
+  check('an application password works', (await program()).status === 201);
+  const uma = new Browser();
+  await uma.login('uma', 'umapass');
+  raw({ block: ['127.0.0.1', '::1'] });
+  const refused = await program();
+  check('not from a blocked address', [401, 403].includes(refused.status), `${refused.status} ${refused.text.slice(0, 200)}`);
+  check('who is in goes out, and does not come back', !(await inside(uma)) && (await uma.login('uma', 'umapass')).status === 403 && !(await inside(uma)));
+  check('nor asks for a new password, but reads the site', (await uma.open('/wp-login.php?action=lostpassword')).status === 403 && (await uma.open('/')).status === 200);
+  const back = config((c) => c.replace('<?php', "<?php define( 'OPENPLUG_GUARD_OFF', true );"));
+  await sleep(2500);
+  check('with the constant the owner gets in, also from there', (await admin.login()).status === 302 && await inside(admin) && (await program()).status === 201);
+  back();
+  await sleep(2500);
+  raw({ block: [] });
+  await admin.login();
+  const ranges = php(`$r=array();foreach(array(array('203.0.113.7','203.0.113.0/24'),array('203.0.114.7','203.0.113.0/24'),array('203.0.113.130','203.0.113.128/25'),array('203.0.113.127','203.0.113.128/25'),array('2001:db8:1:2::9','2001:db8:1::/48'),array('2001:db8:2::9','2001:db8:1::/48'),array('2001:db8:1:2:3::1','2001:db8:1:2::'),array('203.0.113.7','2001:db8::/32')) as $p)$r[]=${G}in_range($p[0],$p[1])?1:0;return $r;`);
+  check('ranges are read well', ranges.join('') === '10101010', ranges.join(''));
+  const no = php(`$_SERVER['REMOTE_ADDR']='8.8.4.4';$r=array();foreach(array('8.8.4.4','8.8.4.0/24','0.0.0.0/0','8.0.0.0/8','10.0.0.1','104.16.0.0/13','x','8.8.4.4/33','2001:db8::/129','1.1.1.1') as $a)$r[]=''===${G}why_not_block($a)?1:0;return $r;`);
+  check('and those that would close out the owner or everybody are refused', no.join('') === '0000000001', no.join(''));
+
+  // The two steps.
+  let codes = twoStep('uma');
+  await uma.login('uma', 'umapass');
+  await uma.post(CODE, { openplug_code: totp(secret) });
+  const again = await uma.open('/wp-login.php');
+  check('who is in is not asked the code again by the login page', again.status === 302 && again.to?.includes('/wp-admin/'), again.to);
+  const fresh = new Browser();
+  check('who is not, is', (await fresh.login('uma', 'umapass')).to?.includes('openplug_guard') && !(await inside(fresh)));
+  forget();
+  codes = twoStep('uma');
+  const keys = config((c) => c.replace(/(define\(\s*'(?:AUTH|SECURE_AUTH|LOGGED_IN|NONCE)_(?:KEY|SALT)',\s*')[^']*/g, '$1other-words-of-forty-letters-at-the-very-least'));
+  await sleep(2500);
+  const phone = new Browser();
+  await phone.login('uma', 'umapass');
+  await phone.post(CODE, { openplug_code: codes[0] });
+  check('backup codes still open after the keys of wp-config.php change', await inside(phone));
+  keys();
+  await sleep(2500);
+  php(`update_user_meta(username_exists('uma'),'openplug_guard_backup',array(hash_hmac('sha256','0123456789',wp_salt())));return 1;`);
+  const old = new Browser();
+  await old.login('uma', 'umapass');
+  await old.post(CODE, { openplug_code: '0123456789' });
+  check('and so do those made before', await inside(old) && php(`return ${G}backup_left(username_exists('uma'));`) === 0);
+  forget();
+  twoStep('uma');
+  const many = await Promise.all(Array.from({ length: 10 }, async () => { const b = new Browser(); await b.login('uma', 'umapass'); return b; }));
+  const answers = await Promise.all(many.flatMap((b) => Array.from({ length: 4 }, (_, i) => b.post(CODE, { openplug_code: `00000${i}` }))));
+  const tried = answers.filter((r) => /not right/.test(r.text)).length;
+  check('codes tried all together are counted one by one', tried <= 9 && answers.filter((r) => /Too many wrong codes/.test(r.text)).length > 20, tried);
+  forget();
+  php(`${G}turn_off(username_exists('uma'));return 1;`);
+
+  // Stolen passwords, with letters that WordPress escapes.
+  const odd = `pa'ss"word`;
+  set({ stolen: [odd] });
+  raw({ stolen: 1 });
+  await admin.login();
+  const page = async (pass) => admin.post('/wp-admin/user-new.php', [...form((await admin.open('/wp-admin/user-new.php')).text, 'name="user_login"').filter(([k]) => !/^(pass|user_login|email|send_user)/.test(k)), ['user_login', 'odd'], ['email', 'odd@example.test'], ['pass1', pass], ['pass2', pass], ['pw_weak', 'on'], ['role', 'editor']]);
+  const denied = await page(odd);
+  check('a new user can’t have a stolen password', /public lists of stolen/.test(denied.text) && !php(`return username_exists('odd');`), `${denied.status} ${denied.to} ${text(denied.text.match(/<div[^>]*(?:notice|error)[^>]*>[\s\S]{0,600}/)?.[0] ?? '')}`);
+  raw({ stolen: 0 });
+  await page(odd);
+  raw({ stolen: 1 });
+  const editor = new Browser();
+  check('who has one still gets in', (await editor.login('odd', odd)).status === 302 && await inside(editor));
+  check('and is told, whatever letters are in it', /Your password was stolen somewhere/.test((await editor.open('/wp-admin/profile.php')).text), JSON.stringify(php(`return get_user_meta(username_exists('odd'),'openplug_guard_stolen',true);`)));
+  clear();
+  await editor.login('odd', odd);
+  check('it asks once, and never sends the password', asked().filter((a) => a.url.includes('pwned')).length === 0);
+  raw({ stolen: 0 });
+  set({});
+  wp('user', 'delete', 'odd', '--yes');
+}
+
+/** The files: what hides beside the plugins, and the way back of each. */
+export async function files(admin) {
+  const say = async () => (await admin.open(`${PAGE}&tab=files`)).text;
+  const run = () => php(`${G}stop_check();${G}start_check();$n=0;while('more'===${G}run_check(20)&&$n++<30);$r=${G}last_files();unset($r['areas']);return $r;`);
+  const put = (file, content) => { mkdirSync(`${path}/${file}`.replace(/\/[^/]+$/, ''), { recursive: true }); writeFileSync(`${path}/${file}`, content); };
+  const bad = '<?php eval($_POST["x"]);';
+  const hidden = ['wp-content/plugins/evil/deep/a.php', 'wp-content/plugins/alone.php', 'wp-content/themes/ghost/b.php', 'wp-content/loose.php'];
+  let found = run();
+  check('a clean site has nothing beside its plugins', found.extra.length === 0, found.extra.join());
+  hidden.forEach((f) => put(f, bad));
+  put('wp-content/plugins/leftover/index.php', '<?php\n// Silence is golden.\n');
+  put('wp-content/mu-plugins/own/c.php', bad);
+  found = run();
+  check('programs beside plugins and themes are found', hidden.every((f) => found.extra.includes(f)) && found.extra.length === hidden.length, found.extra.join());
+  check('and folders we can’t judge are named', found.not.includes('mu-plugins/own'), found.not.join());
+  check('the page shows them', hidden.every((f) => found.extra.includes(f)) && /4 files need a look/.test(text(await say())) && /Beside the plugins/.test(await say()));
+  ['plugins/evil', 'plugins/alone.php', 'themes/ghost', 'loose.php', 'plugins/leftover', 'mu-plugins/own'].forEach((f) => rmSync(`${path}/wp-content/${f}`, { recursive: true }));
+
+  // Put back, take back.
+  const name = 'wp-includes/css/admin-bar.css';
+  const place = `${path}/${name}`;
+  const good = readFileSync(place, 'utf8');
+  const changed = `${good}\n/* somebody was here <script>alert(5)</script> */`;
+  const world = { files: { [name]: md5(good) }, originals: { [name]: b64(good) } };
+  writeFileSync(place, changed);
+  set(world);
+  found = run();
+  check('a changed file is found', found.changed.join() === name, found.changed.join());
+  let page = await say();
+  const view = page.match(new RegExp(`href="([^"]*&#038;file=${md5(name)})"`))?.[1];
+  const shown = (await admin.open(view)).text;
+  check('what is different is shown as text', /somebody was here/.test(shown) && !/<script>alert\(5/.test(shown));
+  set({ ...world, originals: { [name]: b64('something else') } });
+  await admin.follow(await admin.open(link(shown, 'repair')));
+  check('a wrong answer of wordpress.org changes nothing', readFileSync(place, 'utf8') === changed);
+  set(world);
+  chmodSync(place, 0o444);
+  chmodSync(`${path}/wp-includes/css`, 0o555);
+  let answer = text((await admin.follow(await admin.open(link(shown, 'repair')))).text);
+  chmodSync(`${path}/wp-includes/css`, 0o755);
+  chmodSync(place, 0o644);
+  check('a folder that can’t be written: it says so, nothing changes, nothing is left', /does not let WordPress write/.test(answer) && readFileSync(place, 'utf8') === changed && php(`return count((array)get_option('openplug_guard_aside',array()));`) === 0);
+  const locked = config((c) => c.replace('<?php', "<?php define( 'DISALLOW_FILE_MODS', true );"));
+  await sleep(2500);
+  answer = text((await admin.follow(await admin.open(link(shown, 'repair')))).text);
+  await admin.follow(await admin.open(link(page, 'repair_all') ?? '/wp-admin/'));
+  check('where files must not change, they don’t', /can’t be changed from here/.test(answer) && readFileSync(place, 'utf8') === changed, answer.slice(0, 300));
+  locked();
+  await sleep(2500);
+  const latest = `${changed}\n/* and changed again after the check */`;
+  writeFileSync(place, latest);
+  await admin.follow(await admin.open(link(shown, 'repair')));
+  check('the right file is back', readFileSync(place, 'utf8') === good && run().changed.length === 0);
+  page = await say();
+  await admin.follow(await admin.open(link(page, 'undo')));
+  check('and the way back brings what was there, also what changed after the check', readFileSync(place, 'utf8') === latest);
+  run();
+  await admin.follow(await admin.open(link(await say(), 'repair_all')));
+  check('all together too', readFileSync(place, 'utf8') === good);
+  writeFileSync(place, `${good}\n/* an update */`);
+  answer = text((await admin.follow(await admin.open(link(await say(), 'undo')))).text);
+  check('the way back does not cover a later change', /changed again since then/.test(answer) && readFileSync(place, 'utf8').includes('an update'));
+  writeFileSync(place, good);
+  php(`$a=get_option('openplug_guard_aside');foreach($a as &$x)$x['time']=time()-31*DAY_IN_SECONDS;update_option('openplug_guard_aside',$a);do_action('openplug_guard_daily');return 1;`);
+  check('the copies go after 30 days', php(`global $wpdb;return (int)$wpdb->get_var("SELECT COUNT(*) FROM $wpdb->options WHERE option_name LIKE 'openplug_guard_aside_%'")+count(get_option('openplug_guard_aside'));`) === 0);
+  rmSync(place);
+  run();
+  await admin.follow(await admin.open(link(await say(), 'repair')));
+  check('a missing file comes back', existsSync(place) && readFileSync(place, 'utf8') === good);
+  writeFileSync(place, good);
+  set({});
+  php(`${G}stop_check();foreach(array('files','files_told','known','aside') as $o)delete_option('openplug_guard_'.$o);return 1;`);
+}
+
+/** "I think someone got in", from the first step to the last. */
+export async function guided(admin) {
+  forget();
+  wp('user', 'create', 'pip', 'pip@example.test', '--role=editor', '--user_pass=pippass');
+  await admin.login();
+  const guide = `${PAGE}&tab=check&guide=1`;
+  const press = async (what, extra = {}, browser = admin) => {
+    const html = (await browser.open(guide)).text;
+    const find = extra.user ? new RegExp(`name="what" value="${what}"[^>]*><input type="hidden" name="user" value="${extra.user}"`) : new RegExp(`name="what" value="${what}"`);
+    const one = [...html.matchAll(/<form\b[^>]*>[\s\S]*?<\/form>/g)].map((m) => m[0]).find((f) => find.test(f));
+    return one ? text((await browser.follow(await browser.post('/wp-admin/admin-post.php', form(one, 'name="what"').filter(([k]) => !(k in extra)).concat(Object.entries(extra))))).text) : '';
+  };
+  const now = (html) => html.match(/Step (\d) of 8/)?.[1];
+  check('the guide starts', now(await press('start')) === '1');
+  const pip = new Browser();
+  const other = new Browser();
+  await pip.login('pip', 'pippass');
+  await other.login();
+  const out = await press('out');
+  check('everybody out, but not me', /only you are logged in/.test(out) && !(await inside(pip)) && !(await inside(other)) && await inside(admin) && now(out) === '2');
+  const before = php(`return get_userdata(1)->user_pass;`);
+  const mine = form((await admin.open('/wp-admin/profile.php')).text, 'id="your-profile"'.replace(/.*/, 'name="user_id"')).filter(([k]) => !/^pass/.test(k));
+  await admin.follow(await admin.post('/wp-admin/profile.php', [...mine, ['pass1', 'admin-new-9Xk'], ['pass2', 'admin-new-9Xk'], ['pw_weak', 'on']]));
+  check('my new password is noticed', php(`return get_userdata(1)->user_pass;`) !== before && now(text((await admin.open(guide)).text)) === '3');
+  const uma = php(`return username_exists('uma');`);
+  php(`WP_Application_Passwords::create_new_application_password(${uma},['name'=>'again']);return 1;`);
+  await press('powers', { user: String(uma) });
+  check('the powers of a stranger go, and the ways in', php(`$u=get_userdata(${uma});return !$u->has_cap('read')&&!$u->has_cap('manage_options')&&!WP_Application_Passwords::get_user_application_passwords(${uma});`));
+  const self = await admin.post('/wp-admin/admin-post.php', form((await admin.open(guide)).text, 'openplug_guard_guide').filter(([k]) => k !== 'what').concat([['what', 'powers'], ['user', '1']]));
+  check('never my own', /Nothing was changed/.test(text((await admin.follow(self)).text)) && php(`return user_can(1,'manage_options');`));
+  await press('step', { step: 'admins', state: 'done' });
+  set({ mail: true });
+  const hash = php(`return get_user_by('login','pip')->user_pass;`);
+  const not = await press('ask');
+  check('when mail does not leave, the passwords stay the same', /could not write to these[^.]*: [^.]*pip/.test(not) && php(`return get_user_by('login','pip')->user_pass;`) === hash && (await new Browser().login('pip', 'pippass')).status === 302, not.slice(0, 600));
+  set({});
+  php(`${G}load_admin();${G}update_guide(array('asked'=>array()));return 1;`);
+  clear();
+  const asks = await press('ask');
+  const box = mails().filter((m) => [m.to].flat().join() === 'pip@example.test');
+  check('else a link arrives, and the old one is worth nothing', box.length === 1 && /action=rp/.test(box[0].message) && (await new Browser().login('pip', 'pippass')).status === 200, asks.slice(0, 400));
+  forget();
+  const reset = new Browser();
+  const go = await reset.follow(await reset.open(box[0]?.message.match(/https?:\/\/\S*action=rp\S*/)?.[0] ?? '/'));
+  if (go.text.includes('name="rp_key"')) await reset.post('/wp-login.php?action=resetpass', form(go.text, 'rp_key').filter(([k]) => !/^pass/.test(k)).concat([['pass1', 'pip-new-9Xk'], ['pass2', 'pip-new-9Xk'], ['pw_weak', 'on']]));
+  check('the link opens a new password', (await new Browser().login('pip', 'pip-new-9Xk')).status === 302);
+  await press('programs');
+  for (const step of ['others', 'files', 'updates', 'look', 'outside']) await press('step', { step, state: 'done' });
+  check('and at the end it says so', /been through every step/.test(text((await admin.open(guide)).text)));
+  await press('end');
+  check('closed, nothing is left of it', !php(`return get_option('openplug_guard_guide');`));
+  const guest = await pip.open(guide);
+  check('it is only for who runs the site', guest.status !== 200 || !/Step \d of 8/.test(guest.text));
+  wp('user', 'update', '1', '--user_pass=admin', '--skip-email');
+  ['uma', 'pip'].forEach((u) => wp('user', 'delete', u, '--yes'));
+  await admin.login();
+  forget();
+}
