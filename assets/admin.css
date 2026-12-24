@@ -1,0 +1,51 @@
+/* Only what the shared interface does not have: the locks, the devices and the page of two-step verification. */
+.openplug .openplug-guard-list li { grid-template-columns: 92px minmax(0, 1fr) auto; }
+.openplug-guard-list p, .openplug-guard-list strong { overflow-wrap: anywhere; }
+.openplug-guard-locked, .openplug-guard-devices { margin: 0; }
+.openplug .openplug-guard-locked li, .openplug .openplug-guard-devices li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 0; padding: 16px 24px; border-top: 1px solid var(--op-line); overflow-wrap: anywhere; }
+.openplug-guard-locked li > div, .openplug-guard-devices li > div { flex: 1 1 20em; min-width: 0; }
+.openplug-guard-locked p, .openplug-guard-devices p { max-width: 70ch; margin: 2px 0 0; color: var(--op-soft); }
+.openplug-guard-locked form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.openplug-guard-names summary { padding: 4px 0; cursor: pointer; }
+.openplug-guard-names p { line-height: 2; }
+.openplug-guard-scan { display: grid; grid-template-columns: 200px minmax(0, 1fr); align-items: center; gap: 24px; margin: 0 0 32px; }
+.openplug-guard-scan [data-openplug-qr] { width: 200px; min-height: 200px; }
+.openplug .button.openplug-guard-phone { display: none; }
+.openplug .openplug-guard-code { width: 9em; max-width: 100%; padding: 8px 12px; font: 600 24px/1.4 Consolas, Monaco, monospace; letter-spacing: 0.15em; }
+.openplug-guard-codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin: 0 0 16px; padding: 16px; border-radius: var(--op-round); background: var(--op-ground); }
+.openplug .openplug-guard-codes li { margin: 0; }
+.openplug-guard-codes code { padding: 0; background: none; font-size: 16px; }
+/* Who is logged in, and the guide. */
+.openplug-panel > .openplug-guard-devices:first-child li:first-child { border-top: 0 !important; }
+.openplug-guard-more > summary { padding: 12px 24px; border-top: 1px solid var(--op-line); }
+.openplug .openplug-guard-guide { list-style: none; }
+.openplug-guard-guide .openplug-guard-save, .openplug-guard-guide form { margin-top: 12px; align-items: center; }
+.openplug-guard-guide .openplug-guard-save form { margin-top: 0; }
+.openplug .openplug-guard-guide .ul-disc { margin-top: 8px; }
+.openplug .openplug-guard-guide .ul-disc li { display: list-item; margin: 0 0 8px; padding: 0; border: 0; }
+.openplug-guard-people { margin: 12px 0 0; }
+.openplug .openplug-guard-people > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 0; padding: 8px 0; border-top: 1px solid var(--op-line); overflow-wrap: anywhere; }
+.openplug-guard-people li > div { flex: 1 1 16em; min-width: 0; }
+.openplug-guard-people form { margin: 0 !important; }
+/* The files. */
+.openplug .openplug-status h2 { overflow-wrap: anywhere; }
+.openplug-guard-progress { border-top: 0; }
+.openplug .openplug-guard-diff.card { overflow-x: auto; padding: 16px 24px; }
+.openplug-guard-diff table.diff { min-width: 640px; }
+.openplug-guard-diff pre { max-height: 600px; margin: 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+.openplug-guard-save { display: flex; flex-wrap: wrap; gap: 8px; }
+.openplug-step > ul.ul-disc, .openplug-step form ul.ul-disc { margin-top: 0; }
+@media (pointer: coarse) {
+	.openplug .button.openplug-guard-phone { display: inline-block; }
+}
+@media (max-width: 782px) {
+	.openplug .openplug-guard-list li { grid-template-columns: minmax(0, 1fr); }
+	.openplug .openplug-guard-locked li, .openplug .openplug-guard-devices li { padding: 16px 16px; }
+	.openplug-guard-scan { grid-template-columns: minmax(0, 1fr); }
+	.openplug-guard-save .button { flex: 1; }
+}
+@media print {
+	#adminmenumain, #wpadminbar, #wpfooter, .openplug-top, .openplug-steps, .openplug-guard-save, .openplug-step-buttons, .notice { display: none !important; }
+	#wpcontent { margin: 0 !important; }
+	.openplug-guard-codes { display: block; }
+}
