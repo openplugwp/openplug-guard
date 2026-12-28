@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       OPGuard
  * Description:       Says how well your site is protected and what to turn on: login limits, two-step verification, alerts, known holes, changed files.
- * Version:           1.0.0
+ * Version:           1.0.1
  * Requires at least: 6.4
  * Requires PHP:      7.4
  * Author:            OpenPlugWP
@@ -18,7 +18,7 @@ namespace OpenPlug\Guard;
 
 defined( 'ABSPATH' ) || exit;
 
-const VERSION = '1.0.0';
+const VERSION = '1.0.1';
 const TABLE   = '1.0.0-2'; // Of the tables: it changes only when they do.
 
 /**

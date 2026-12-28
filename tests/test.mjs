@@ -38,7 +38,8 @@ check('the profile leads to it', (await mario.open('/wp-admin/profile.php')).tex
 const turn = (browser, html, action, extra = {}) => browser.post(TWO, form(html, `name="openplug_do" value="${action}"`).filter(([k]) => !(k in extra)).concat(Object.entries(extra)));
 check('wrong code refused, with a way on', /This code is not right/.test((await turn(mario, page, 'on', { openplug_guard_code: '000000' })).text) && php(`return get_user_meta(username_exists('mario'),'openplug_guard_secret',true);`) === '');
 check('nor without the nonce', [400, 403].includes((await mario.post(TWO, { openplug_do: 'on', openplug_guard_code: totp(secret) })).status));
-page = (await turn(mario, page, 'on', { openplug_guard_code: totp(secret) })).text;
+const used = totp(secret); // Kept: half a minute later it would be another one, and right.
+page = (await turn(mario, page, 'on', { openplug_guard_code: used })).text;
 const backup = php(`return get_user_meta(username_exists('mario'),'openplug_guard_backup',true);`);
 const seen = [...page.matchAll(/<li><code>([0-9a-f]{10})<\/code>/g)].map((m) => m[1]);
 check('two-step on, codes stored as hashes', seen.length === 10 && backup.length === 10 && backup.every((c) => c.length === 64));
@@ -52,7 +53,7 @@ check('asks for the code', step.to?.includes('action=openplug_guard'), step.to);
 check('not logged in yet', !Object.keys(phone.cookies).some((c) => c.startsWith('wordpress_logged_in')) && (await phone.open('/wp-admin/')).status === 302);
 const ask = await phone.open(step.to);
 check('code page', ask.text.includes('name="openplug_code"'));
-check('used code refused', /not right/.test((await phone.post(step.to, { openplug_code: totp(secret) })).text));
+check('used code refused', /not right/.test((await phone.post(step.to, { openplug_code: used })).text));
 step = await phone.post(step.to, { openplug_code: totp(secret, 1) });
 check('right code lets in', step.status === 302 && (await phone.open('/wp-admin/')).status === 200, step.to);
 const [one] = [...(await turn(mario, page, 'renew')).text.matchAll(/<li><code>([0-9a-f]{10})<\/code>/g)].map((m) => m[1]);

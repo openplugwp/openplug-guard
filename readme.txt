@@ -4,7 +4,7 @@ Tags: security, two-factor, login
 Requires at least: 6.4
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.0
+Stable tag: 1.0.1
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -52,17 +52,6 @@ Most break-ins come from guessed passwords, old plugins and settings left open. 
 
 == Frequently Asked Questions ==
 
-= Does it contact other servers? =
-
-Only for four things.
-
-* wordpress.org, when you check the files, and once a week if you asked to hear about files that change. It gets the version and the language of WordPress, and the names and versions of the plugins and themes that come from there, not the address of the site. When you look at a file that changed, or put it back, it is asked for that file.
-* haveibeenpwned.com, when someone chooses a password, and about once a month when who works on the site logs in, only after you say yes. It gets the first five of the forty characters of the SHA-1 of the password, which many passwords share: it can't know which one it is. Nothing about the person or the site. The service is free and run by others: [what it is](https://haveibeenpwned.com/Passwords), [its privacy policy](https://haveibeenpwned.com/Privacy).
-* wpvulnerability.net, once a day, only after you say yes. It gets the names of the folders of the plugins that come from WordPress.org, one at a time, and nothing else. As with any connection, it sees the internet address of your server. The service is free and run by others: [what it is](https://www.wpvulnerability.com/), [its privacy policy](https://www.wpvulnerability.com/privacy/).
-* Your own home page, once a day, to see whether the security headers really arrive.
-
-The QR code for two-step verification is drawn in your browser.
-
 = Can someone fill my mailbox? =
 
 No. Failed logins never send an email. Each kind of message has a limit for a day, and so do the links to come back in.
@@ -71,7 +60,22 @@ No. Failed logins never send an email. Each kind of message has a limit for a da
 
 Cloudflare, and the proxy of your hosting, are recognized by themselves. For others, choose where the address of visitors comes from in Settings, under Advanced. Otherwise many of them can look like one, and be locked out together. The checkup says so when it notices.
 
+== External services ==
+
+None by itself: each works only when you press its button or turn it on.
+
+* wordpress.org, when you check the files, and once a week if you asked to hear about files that change. It gets the version and the language of WordPress, and the names and versions of the plugins and themes that come from there, not the address of the site. When you look at a file that changed, or put it back, it is asked for that file. [About WordPress.org](https://wordpress.org/about/), [privacy](https://wordpress.org/about/privacy/).
+* haveibeenpwned.com, when someone chooses a password, and about once a month when who works on the site logs in, only after you say yes. It gets the first five of the forty characters of the SHA-1 of the password, which many passwords share: it can't know which one it is. Nothing about the person or the site. The service is free and run by others: [what it is](https://haveibeenpwned.com/Passwords), [its privacy policy](https://haveibeenpwned.com/Privacy).
+* wpvulnerability.net, once a day, only after you say yes. It gets the names of the folders of the plugins that come from WordPress.org, one at a time, and nothing else. As with any connection, it sees the internet address of your server. The service is free and run by others: [what it is](https://www.wpvulnerability.com/), [its privacy policy](https://www.wpvulnerability.com/privacy/).
+* Your own home page, once a day, to see whether the security headers really arrive.
+
+The QR code for two-step verification is drawn in your browser.
+
 == Changelog ==
+
+= 1.0.1 =
+* Ready for the WordPress.org directory: the actions for AI tools are offered only where WordPress knows them.
+* Its description lists the other services it can contact, what they receive and when.
 
 = 1.0.0 =
 * First public version.
