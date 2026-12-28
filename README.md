@@ -79,6 +79,7 @@ It contacts other servers only in these cases:
 - **haveibeenpwned.com**, when someone chooses a password, and about once a month when who works on the site logs in, only after you say yes. It gets the first five of the forty characters of the SHA-1 of the password, which many passwords share: it can't know which one it is. If it does not answer, the password is accepted. The service is free and [run by others](https://haveibeenpwned.com/Passwords).
 - **wpvulnerability.net**, once a day, only after you say yes. It gets the names of the folders of the plugins that come from WordPress.org, one at a time: not the versions, not the address of the site, not the plugins made for you. As with any connection, it sees the internet address of your server. The service is free and [run by others](https://www.wpvulnerability.com/).
 - **Your own home page**, once a day, to see whether the headers really arrive.
+- The copy from openplugwp.com asks our site for the list of the new versions, when WordPress looks for its own. The list is the same for everybody: the question does not say which site asks, nor which plugins it has. `add_filter( 'openplug_updates', '__return_false' );` turns it off.
 
 ## What it leaves out
 
